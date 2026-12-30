@@ -2,9 +2,26 @@
 
 从小车的前视画面中找出纵缝、计算偏差、定位十字并统计通过次数。适合浅色地面上的深色砖缝，支持光洁地砖、水磨石和记号笔加粗的十字。项目只处理视觉数据，运行示例不会驱动电机。
 
-**第一次打开**　解压整个文件夹，双击 [example/index.html](example/index.html)。这是 84 帧合成示例，可直接播放，用左右键逐帧查看，点击“路口”跳到入框帧。绿线是拟合的纵缝，蓝线是车体中心，红点是识别出的交点，橙框是计数区。
+## 车载摄像头实拍
 
-![合成示例，第一次入框](example/000023.jpg)
+在水磨石地面上手推小车，分别录制原生砖缝和记号笔加粗的十字。六段共 **2,183 帧**，保留了运动模糊、反光、转弯丢线和损坏帧。下图左右两侧来自同一帧。蓝线标车体中心，绿线标纵缝，红点标交点，橙框是计数区。
+
+![加粗十字第 160 帧，首次入框时的原图和检测结果](assets/replay.png)
+
+**[下载含实拍数据的完整 ZIP](https://github.com/KexuanLin8/TileTrack/archive/refs/heads/main.zip)**，解压后双击 `example/index.html` 即可离线播放，无需安装 Python。右上角可切换片段，左右方向键逐帧查看，点击“路口”跳至对应入框帧。GitHub 网页直接打开 HTML 文件只会显示源码。
+
+| 实拍场景 | 摄像头原图 | 检测结果 |
+|---|---|---|
+| 原缝直线 · 第 110 帧 | ![原缝直线](example/natural-straight/raw/000110.jpg) | ![纵缝拟合](assets/natural-straight-110.jpg) |
+| 原缝十字 · 第 145 帧 | ![原缝十字](example/natural-two/raw/000145.jpg) | ![原缝交点](assets/natural-two-145.jpg) |
+| 加粗十字 · 第 275 帧 | ![第二个路口](example/marked-two/raw/000275.jpg) | ![第二次计数](assets/marked-two-275.jpg) |
+| 左转前 · 第 107 帧 | ![左转前十字](example/marked-left/raw/000107.jpg) | ![转弯前入框](assets/marked-left-107.jpg) |
+
+### 摄像头安装参考
+
+立杆从车板上表面到顶端高 **26 cm**，中心线距车头前缘 **9 cm**，镜头光轴从水平向前的方向向下倾斜 **55°**。更换相机或改变安装角度后，请重新标定中心和计数框。[下载 SVG 矢量图](assets/camera-55.svg)
+
+<img src="assets/camera-55.png" width="420" alt="摄像头安装侧视图，光轴下倾 55 度">
 
 ## 1. 先在电脑上跑通
 
@@ -15,7 +32,11 @@ python -m pip install -r requirements.txt
 python selftest.py
 ~~~
 
-自测会临时生成两处十字，预期在第 23、65 帧附近各计一次。打开新生成的 sample_review/index.html 对照结果。再次运行需使用新目录，例如 python selftest.py sample_review_2。若已有结果，程序不会覆盖。
+自测默认使用加粗十字的实拍序列，第 160、275 帧各计一次。第 337、369、433 帧在原始采集时已损坏，程序标记为 BAD_IMAGE 并跳过。自测在临时目录运行。需要保存一份新的回放时执行以下命令，再打开 `review_real/index.html`。
+
+~~~bash
+python demo.py example/marked-two/raw --mode field --out review_real
+~~~
 
 在 Ubuntu 香橙派上也可以直接用系统包，后续命令中的 python 换为 /usr/bin/python3。
 
@@ -134,27 +155,29 @@ with Image.open("floor.jpg") as photo:
 | 红点出现但没有计数 | 首次出现是否过晚，交点的 X 是否越界，上一处路口是否还锁定 |
 | 想单独处理终点 | FinishApproach.observe(stamp, cross) 可判断连续接近且横向稍超框的终点。只在路线已确认进入最后一段时按需调用，示例默认不启用 |
 
-### 实测范围
+### 实拍数据与逐帧结果
 
-对照同一批手推录像，独立版与车上视觉模块的纵线、交点坐标和计数逐帧一致。以下为本项目场地结果，不能代替换相机后的标定。
+每段独立运行一次 `field` 检测器，中心为 80，计数框为 (65, 80, 101, 98)。原图目录中的 `frames.csv` 保存相对时间和文件名，`results.csv` 记录算法输出，帧号从 0 开始。回放页从 `samples.js` 读取相同数值，在原图上绘制检测结果。
 
-| 水磨石录像 | 帧数 | 纵缝未检出 | 坏图 | 入框帧号，从 0 开始 |
-|---|---:|---:|---:|---|
-| 原缝，两个路口 | 450 | 1 | 0 | 145、268 |
-| 原缝，直线 | 241 | 0 | 0 | 无 |
-| 原缝，左转 | 401 | 29 | 0 | 81 |
-| 加粗，两个路口 | 501 | 0 | 3 | 160、275 |
-| 加粗，直线 | 241 | 0 | 0 | 无 |
-| 加粗，左转 | 349 | 22 | 0 | 107 |
+| 原始序列 | 帧数 | 纵缝未检出 | 坏图 | 入框帧号 | 逐帧结果 |
+|---|---:|---:|---:|---|---|
+| [原缝 · 两个路口](example/natural-two/raw) | 450 | 1 | 0 | 145、268 | [CSV](example/natural-two/results.csv) |
+| [原缝 · 直线](example/natural-straight/raw) | 241 | 0 | 0 | 无 | [CSV](example/natural-straight/results.csv) |
+| [原缝 · 左转](example/natural-left/raw) | 401 | 29 | 0 | 81 | [CSV](example/natural-left/results.csv) |
+| [加粗 · 两个路口](example/marked-two/raw) | 501 | 0 | 3 | 160、275 | [CSV](example/marked-two/results.csv) |
+| [加粗场地 · 直线](example/marked-straight/raw) | 241 | 0 | 0 | 无 | [CSV](example/marked-straight/results.csv) |
+| [加粗 · 左转](example/marked-left/raw) | 349 | 22 | 0 | 107 | [CSV](example/marked-left/results.csv) |
 
-左转统计包含原地旋转阶段。这里的未检出指算法返回空值，不能据此推算每帧定位准确率。分享包只含合成示例。
+左转片段包含原地旋转阶段。纵缝未检出表示图像可解码但算法没有返回纵线。以上结果没有逐帧人工标注，不能据此推算定位准确率。左转片段的计数只用于观察入弯过程。
 
 ## 5. 文件和许可
 
 - usb_seams.py　核心算法、路口计数与可选终点判断。
 - camera.py　Linux MJPEG 取流和 HTTP 单帧接口。
 - demo.py、viewer.html　实时调试、录制、离线回放与 CSV。
-- selftest.py、example/　生成合成测试和直接可看的回放。
+- example/　六段手推实拍原图、时间戳、逐帧输出及对照回放。
+- assets/　实拍检测图、摄像头安装示意图。
+- selftest.py　计数器检查及实拍数据回归测试。
 - requirements.txt、LICENSE　Python 依赖和 MIT 许可。分发代码时请保留许可与版权声明。
 
 本项目不含整车控制、路线规划、姿态传感器、供电和电机驱动代码。将视觉结果用于实车时，需要另行处理丢线、画面超时和停车保护。
