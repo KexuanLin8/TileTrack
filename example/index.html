@@ -4,15 +4,15 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>TileTrack · 水磨石实拍回放</title>
 <style>
-*{box-sizing:border-box}body{max-width:1220px;margin:auto;background:#10171e;color:#ecf3f7;font:16px/1.5 system-ui,sans-serif;padding:22px}
+*{box-sizing:border-box}body{max-width:1160px;margin:auto;background:#10171e;color:#ecf3f7;font:16px/1.5 system-ui,sans-serif;padding:16px}
 h1{font-size:22px;margin:0}header,.tools,footer,nav{display:flex;flex-wrap:wrap;align-items:center;gap:12px}
-header,footer{justify-content:space-between}main{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:14px 0}
+header,footer{justify-content:space-between}main{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:10px 0}
 figure{margin:0;min-width:0}figcaption{color:#b2c7d4;margin-bottom:6px}canvas{display:block;width:100%;background:#070d12;border-radius:6px}
 button,select,a{font:inherit;color:inherit}a{color:#93d9f6}button,select{background:#1a2a36;border:1px solid #405565;padding:6px 12px;border-radius:6px;cursor:pointer}
 button:hover,select:hover{border-color:#64dfbc}#play{background:#64dfbc;color:#0c2020;font-weight:700}
 #state{color:#64dfbc;font-weight:700}#pos{width:100%;accent-color:#64dfbc;margin:12px 0}
 #readout,.stats{font-variant-numeric:tabular-nums}nav{margin:12px 0}footer{border-top:1px solid #344652;padding-top:12px;font-size:14px;color:#b2c7d4}
-@media(max-width:680px){main{grid-template-columns:1fr}body{padding:12px;font-size:14px}}
+@media(max-width:680px){main{grid-template-columns:1fr 1fr;gap:6px}figcaption{font-size:12px}figcaption span{display:none}figcaption{max-height:18px;overflow:hidden}body{padding:12px;font-size:14px}.tools,nav{gap:7px}button,select{padding:7px 9px}select{max-width:100%}header{gap:7px}#clip{width:100%}}
 </style>
 <header><h1>TileTrack · 水磨石实拍回放</h1>
 <select id="clip" aria-label="选择实拍片段">
@@ -25,20 +25,38 @@ button:hover,select:hover{border-color:#64dfbc}#play{background:#64dfbc;color:#0
 </select><span id="state"></span></header>
 <main>
 <figure><figcaption>车载摄像头原图</figcaption><canvas id="raw" width="640" height="480"></canvas></figure>
-<figure><figcaption>检测结果　<span style="color:#15ff72">纵缝</span> · <span style="color:#00cffe">车体中心</span> · <span style="color:#ff8295">交点</span> · <span style="color:#ffb341">计数框</span></figcaption><canvas id="result" width="640" height="480"></canvas></figure>
+<figure><figcaption>检测结果<span>　<span style="color:#15ff72">纵缝</span> · <span style="color:#00cffe">车体中心</span> · <span style="color:#ff8295">交点</span> · <span style="color:#ffb341">计数框</span></span></figcaption><canvas id="result" width="640" height="480"></canvas></figure>
 </main>
 <div id="readout"></div>
 <input id="pos" type="range" min="0" value="0" aria-label="帧号">
 <div class="tools"><button id="play">播放</button><button id="prev">上一帧</button><button id="next">下一帧</button>
 <select id="speed" aria-label="回放速度"><option value="1">原速</option><option value="0.5">半速</option><option value="0.25">四分之一速</option></select>
+<label><input type="checkbox" id="full"> 完整片段</label>
 <span class="stats" id="stats"></span></div>
 <nav id="jumps"></nav>
 <footer><span>方向键逐帧查看 · 坐标按 160 × 120 计算 · 结果来自算法，未经人工修正</span>
-<a id="csv" download>逐帧 CSV</a><a href="../assets/camera-55.svg">摄像头安装图</a></footer>
+<a id="csv" download>完整 CSV</a><a href="../assets/camera-60.svg">摄像头安装图</a><a href="https://github.com/KexuanLin8/TileTrack/tree/main/hardware">六孔支架</a><a href="https://github.com/KexuanLin8/TileTrack">GitHub</a></footer>
 <script src="samples.js"></script>
 <script>
 const $=id=>document.getElementById(id),raw=$('raw').getContext('2d'),ctx=$('result').getContext('2d');
+// 只缩短回放时间，CSV、源帧下标与入框事件一一对应。
+const lastFrame={'marked-two':329,'natural-two':350,'marked-left':248,
+                 'natural-left':249,'natural-straight':216,'marked-straight':240};
 let rows,i=0,playing=false,timer,revision=0;
+const cache=new Map();
+function imageAt(k){
+ if(!cache.has(k)){
+  const img=new Image();
+  img.src=$('clip').value+'/raw/'+String(k).padStart(6,'0')+'.jpg';
+  cache.set(k,img);
+ }
+ return cache.get(k);
+}
+function buffer(k){
+ const end=Math.min(rows.length-1,k+(playing?14:3));
+ for(const j of cache.keys())if(j<k-3||j>end)cache.delete(j);
+ for(let j=k+1;j<=end;j++)if(rows[j][10]!=='BAD_IMAGE')imageAt(j);
+}
 function pause(){clearTimeout(timer);playing=false;$('play').textContent='播放'}
 const fmt=n=>n==null?'—':n.toFixed(2);
 function show(k){
@@ -47,7 +65,7 @@ function show(k){
  i=Math.min(rows.length-1,Math.max(0,Number(k)));
  $('pos').value=i;
  const [j,t,x,s,e,cx,cy,hit,count,locked,status]=rows[i];
- const img=new Image();
+ const img=status==='BAD_IMAGE'?null:imageAt(i);
  function display(message){
   if(token!==revision)return;
   $('state').textContent='累计 '+count+' 次 · '+(hit?'本帧入框':locked?'锁定中':'等待入框');
@@ -66,24 +84,39 @@ function show(k){
   if(i===rows.length-1)return pause();
   if(playing)timer=setTimeout(()=>show(j+1),Math.max(1,(rows[j+1][1]-t)*1000/Number($('speed').value)-(performance.now()-start)));
  }
- if(status==='BAD_IMAGE')return display('原始帧损坏 · 已跳过');
- img.onload=()=>display('');img.onerror=()=>display('请解压完整的 example 文件夹');
- img.src=$('clip').value+'/raw/'+String(j).padStart(6,'0')+'.jpg';
+ buffer(i);
+ if(!img)return display('原始帧损坏 · 已跳过');
+ img.onload=()=>{img.onload=img.onerror=null;display('')};
+ img.onerror=()=>{
+  img.onload=img.onerror=null;
+  if(token!==revision)return;
+  cache.delete(j);pause();display('此帧加载失败，点画面重试');
+ };
+ if(img.complete){if(img.naturalWidth)img.onload();else img.onerror()}
 }
 function seek(k){pause();show(k)}
-function loadClip(){
- rows=samples[$('clip').value];$('pos').max=rows.length-1;$('csv').href=$('clip').value+'/results.csv';
- $('stats').textContent=rows.length+' 帧 · 入框 '+rows.at(-1)[8]+' 次 · 纵缝未检出 '+rows.filter(r=>r[10]==='NO_LINE').length+' 帧 · 坏图 '+rows.filter(r=>r[10]==='BAD_IMAGE').length+' 帧';
+function loadClip(start=0){
+ cache.clear();
+ const key=$('clip').value,all=samples[key];
+ rows=$('full').checked?all:all.slice(0,lastFrame[key]+1);
+ $('pos').max=rows.length-1;$('csv').href=$('clip').value+'/results.csv';
+ $('stats').textContent=rows.length+' 帧 · 入框 '+rows[rows.length-1][8]+' 次 · 纵缝未检出 '+rows.filter(r=>r[10]==='NO_LINE').length+' 帧 · 坏图 '+rows.filter(r=>r[10]==='BAD_IMAGE').length+' 帧';
  $('jumps').replaceChildren();
  for(const r of rows.filter(r=>r[7]||r[10]==='BAD_IMAGE')){
   const b=document.createElement('button');b.textContent=(r[7]?'路口 '+r[8]:'坏图')+' · 帧 '+r[0];b.onclick=()=>seek(r[0]);$('jumps').append(b);
  }
- seek(0)
+ seek(start)
 }
-$('clip').onchange=loadClip;$('pos').oninput=()=>seek($('pos').value);
+$('clip').onchange=()=>loadClip();
+$('full').onchange=()=>loadClip(i);
+for(const canvas of [raw.canvas,ctx.canvas])canvas.onclick=()=>seek(i);
+$('pos').oninput=()=>seek($('pos').value);
 $('prev').onclick=()=>seek(i-1);$('next').onclick=()=>seek(i+1);
 $('play').onclick=()=>{if(playing)return pause();playing=true;$('play').textContent='暂停';show(i===rows.length-1?0:i)};
 document.onkeydown=e=>{if(e.target.tagName!=='SELECT'&&['ArrowLeft','ArrowRight'].includes(e.key)){e.preventDefault();seek(i+(e.key==='ArrowLeft'?-1:1))}};
-loadClip();
+const query=new URLSearchParams(location.search);
+if(Object.prototype.hasOwnProperty.call(lastFrame,query.get('clip')))$('clip').value=query.get('clip');
+const initial=Number(query.get('frame'));
+loadClip(Number.isInteger(initial)?initial:0);
 </script>
 </html>

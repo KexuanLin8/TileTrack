@@ -2,11 +2,15 @@
 
 从小车的前视画面中找出纵缝、计算偏差、定位十字并统计通过次数。适合浅色地面上的深色砖缝，支持光洁地砖、水磨石和记号笔加粗的十字。项目只处理视觉数据，运行示例不会驱动电机。
 
+**[▶ 在线演示 · 实拍逐帧对照](https://kexuanlin8.github.io/TileTrack/)**　|　[摄像头与支架文件](#摄像头安装参考)　|　[直接查看识别算法](usb_seams.py)
+
 ## 车载摄像头实拍
 
 在水磨石地面上手推小车，分别录制原生砖缝和记号笔加粗的十字。六段共 **2,183 帧**，保留了运动模糊、反光、转弯丢线和损坏帧。下图左右两侧来自同一帧。蓝线标车体中心，绿线标纵缝，红点标交点，橙框是计数区。
 
-![加粗十字第 160 帧，首次入框时的原图和检测结果](assets/replay.png)
+[![加粗十字第 160 帧，点击查看实拍回放](assets/replay.png)](https://kexuanlin8.github.io/TileTrack/?clip=marked-two&frame=160)
+
+**在线查看**　打开[实拍回放](https://kexuanlin8.github.io/TileTrack/)后点播放，或直接跳到[第一次入框](https://kexuanlin8.github.io/TileTrack/?clip=marked-two&frame=160)、[第二次入框](https://kexuanlin8.github.io/TileTrack/?clip=marked-two&frame=275)。默认略去停车后的静止画面。勾选「完整片段」可检查全部帧，原始编号和 CSV 保持一致。
 
 **[下载含实拍数据的完整 ZIP](https://github.com/KexuanLin8/TileTrack/archive/refs/heads/main.zip)**，解压后双击 `example/index.html` 即可离线播放，无需安装 Python。右上角可切换片段，左右方向键逐帧查看，点击“路口”跳至对应入框帧。GitHub 网页直接打开 HTML 文件只会显示源码。
 
@@ -19,9 +23,13 @@
 
 ### 摄像头安装参考
 
-立杆从车板上表面到顶端高 **26 cm**，中心线距车头前缘 **9 cm**，镜头光轴从水平向前的方向向下倾斜 **55°**。更换相机或改变安装角度后，请重新标定中心和计数框。[下载 SVG 矢量图](assets/camera-55.svg)
+[车载 USB 摄像头（淘宝）](https://e.tb.cn/h.jA5U83S39gUkVze?tk=cbHp6sBxrmi) 装在六孔支架上，镜头光轴向前下倾 **60°**。立杆采用外径 **10 mm** 的成品杆，从车板上表面到杆顶高 **26 cm**，中心线距车头前缘 **9 cm**。
 
-<img src="assets/camera-55.png" width="420" alt="摄像头安装侧视图，光轴下倾 55 度">
+| 安装尺寸 | 六孔支架装配示意 |
+|:---:|:---:|
+| <img src="assets/camera-60.png" width="320" alt="摄像头安装侧视图，光轴下倾 60 度"> | <img src="hardware/assembly.png" width="470" alt="摄像头与立杆的装配位置"> |
+
+[安装图 SVG](assets/camera-60.svg) · [支架 STL](hardware/camera-mount-60.STL) · [STEP](hardware/camera-mount-60.STEP) · [SolidWorks 零件](hardware/camera-mount-60.SLDPRT) · [六孔尺寸与建模源码](hardware/)
 
 ## 1. 先在电脑上跑通
 
@@ -177,6 +185,7 @@ with Image.open("floor.jpg") as photo:
 - demo.py、viewer.html　实时调试、录制、离线回放与 CSV。
 - example/　六段手推实拍原图、时间戳、逐帧输出及对照回放。
 - assets/　实拍检测图、摄像头安装示意图。
+- hardware/　六孔支架的打印文件、设计文件和建模源码。
 - selftest.py　计数器检查及实拍数据回归测试。
 - requirements.txt、LICENSE　Python 依赖和 MIT 许可。分发代码时请保留许可与版权声明。
 
