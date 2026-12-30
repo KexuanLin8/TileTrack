@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TileTrack · 地砖循迹调试</title>
+<style>
+*{box-sizing:border-box}body{margin:0 auto;max-width:860px;padding:24px 16px;background:#10181e;color:#edf4f6;font:15px/1.6 system-ui,sans-serif}
+header,.row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}header{justify-content:space-between;border-bottom:1px solid #35444d;margin-bottom:14px;padding-bottom:12px}
+h1{font-size:21px;margin:0}strong{color:#72edc4}button,select{border:1px solid #4a616d;color:inherit;background:#1e303a;border-radius:6px;padding:7px 13px;cursor:pointer}
+button:hover{border-color:#72edc4}#play{background:#72edc4;color:#09231e;font-weight:bold}
+figure{background:#081219;aspect-ratio:4/3;position:relative;margin:0 auto;max-width:680px}
+img{display:block;width:100%}#notice{position:absolute;inset:45% 0;text-align:center}
+#data{font:16px/1.8 monospace;color:#dce7ed}#pos{width:100%;accent-color:#72edc4}
+p{color:#abc0ca;margin:10px 0}#hits{margin-top:15px}[hidden]{display:none}
+</style>
+<header><h1>TileTrack · <span id="mode"></span></h1><strong id="count"></strong></header>
+<figure><img id="img" alt="识别叠加画面" hidden><div id="notice">正在加载…</div></figure>
+<p class="row"><span style="color:#00cffe">蓝线 车体中心</span><span style="color:#15ff72">绿线 纵缝</span><span style="color:#ff7b89">红点 交点</span><span style="color:#ffb341">橙框 计数区</span></p>
+<div id="data"></div>
+<section id="review" hidden>
+<input type="range" id="pos" min="0" value="0" aria-label="帧号">
+<div class="row"><button id="play">播放</button><button id="prev">上一帧</button><button id="next">下一帧</button>
+<select id="speed" aria-label="播放速度"><option value="1">原速</option><option value=".5">半速</option><option value=".25">四分之一速</option></select></div>
+<div class="row" id="hits"></div><p id="stats"></p></section>
+<script>
+const rows=/*ROWS*/null, $=id=>document.getElementById(id);
+let current=0, playing=false, timer, version=0;
+const fmt=n=>n==null?'—':n.toFixed(2);
+function message(text){
+ $('img').hidden=true;$('notice').textContent=text;
+}
+function render(row,url,done){
+ const token=++version, img=new Image();
+ const [i,t,x,s,e,cx,cy,hit,n,locked,state]=row;
+ $('count').textContent='累计 '+n+' 次 · '+(hit?'本帧入框':locked?'已锁定':'等待入框');
+ $('data').textContent='帧 '+i+'  ·  '+t.toFixed(2)+' s  ·  X78 '+fmt(x)+'  ·  斜率 '+fmt(s)+'  ·  偏差 '+fmt(e)+'  ·  交点 '+(cx==null?'—':fmt(cx)+', '+fmt(cy));
+ if(state==='BAD_IMAGE'){message('此帧损坏，已跳过');done();return}
+ img.onload=()=>{if(token!==version)return;img.id='img';img.alt='识别叠加画面';$('img').replaceWith(img);$('notice').textContent='';done()};
+ img.onerror=()=>{if(token===version){message('无法读取画面');done()}};
+ img.src=url;
+}
+function pause(){clearTimeout(timer);playing=false;$('play').textContent='播放'}
+function show(i){
+ clearTimeout(timer);
+ current=Math.max(0,Math.min(rows.length-1,Number(i)));$('pos').value=current;
+ const stamp=performance.now();
+ render(rows[current],String(current).padStart(6,'0')+'.jpg',()=>{
+  if(current===rows.length-1)return pause();
+  if(playing)timer=setTimeout(()=>show(current+1),Math.max(1,(rows[current+1][1]-rows[current][1])*1000/Number($('speed').value)-(performance.now()-stamp)));
+ });
+}
+function seek(i){pause();show(i)}
+async function poll(){
+ const abort=new AbortController(), timeout=setTimeout(()=>abort.abort(),2000);
+ try{
+  const res=await fetch('/latest',{cache:'no-store',signal:abort.signal});
+  if(!res.ok)throw Error();
+  const row=JSON.parse(res.headers.get('X-Result')), url=URL.createObjectURL(await res.blob());
+  await new Promise(resolve=>render(row,url,resolve));URL.revokeObjectURL(url);
+ }catch{message('等待摄像头新画面');$('data').textContent='';$('count').textContent='未连接'}
+ finally{clearTimeout(timeout);setTimeout(poll,100)}
+}
+if(rows){
+ $('mode').textContent='逐帧回放';$('review').hidden=false;$('pos').max=rows.length-1;
+ $('pos').oninput=()=>seek($('pos').value);
+ $('play').onclick=()=>{if(playing)return pause();playing=true;$('play').textContent='暂停';show(current===rows.length-1?0:current)};
+ $('prev').onclick=()=>seek(current-1);$('next').onclick=()=>seek(current+1);
+ document.onkeydown=e=>{if(['ArrowLeft','ArrowRight'].includes(e.key)){e.preventDefault();seek(current+(e.key==='ArrowLeft'?-1:1))}};
+ for(const row of rows.filter(r=>r[7])){const b=document.createElement('button');b.textContent='路口 '+row[8]+' · 帧 '+row[0];b.onclick=()=>seek(row[0]);$('hits').append(b)}
+ $('stats').textContent='共 '+rows.length+' 帧，纵缝未检出 '+rows.filter(r=>r[10]==='NO_LINE').length+' 帧，坏图 '+rows.filter(r=>r[10]==='BAD_IMAGE').length+' 帧。左右方向键逐帧查看。';
+ show(0);
+}else{$('mode').textContent='实时识别';poll()}
+</script>
+</html>

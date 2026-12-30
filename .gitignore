@@ -1,0 +1,7 @@
+__pycache__/
+*.py[cod]
+.venv/
+review_*/
+record*/
+sample_review/
+*.zip

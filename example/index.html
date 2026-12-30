@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TileTrack · 地砖循迹调试</title>
+<style>
+*{box-sizing:border-box}body{margin:0 auto;max-width:860px;padding:24px 16px;background:#10181e;color:#edf4f6;font:15px/1.6 system-ui,sans-serif}
+header,.row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}header{justify-content:space-between;border-bottom:1px solid #35444d;margin-bottom:14px;padding-bottom:12px}
+h1{font-size:21px;margin:0}strong{color:#72edc4}button,select{border:1px solid #4a616d;color:inherit;background:#1e303a;border-radius:6px;padding:7px 13px;cursor:pointer}
+button:hover{border-color:#72edc4}#play{background:#72edc4;color:#09231e;font-weight:bold}
+figure{background:#081219;aspect-ratio:4/3;position:relative;margin:0 auto;max-width:680px}
+img{display:block;width:100%}#notice{position:absolute;inset:45% 0;text-align:center}
+#data{font:16px/1.8 monospace;color:#dce7ed}#pos{width:100%;accent-color:#72edc4}
+p{color:#abc0ca;margin:10px 0}#hits{margin-top:15px}[hidden]{display:none}
+</style>
+<header><h1>TileTrack · <span id="mode"></span></h1><strong id="count"></strong></header>
+<figure><img id="img" alt="识别叠加画面" hidden><div id="notice">正在加载…</div></figure>
+<p class="row"><span style="color:#00cffe">蓝线 车体中心</span><span style="color:#15ff72">绿线 纵缝</span><span style="color:#ff7b89">红点 交点</span><span style="color:#ffb341">橙框 计数区</span></p>
+<div id="data"></div>
+<section id="review" hidden>
+<input type="range" id="pos" min="0" value="0" aria-label="帧号">
+<div class="row"><button id="play">播放</button><button id="prev">上一帧</button><button id="next">下一帧</button>
+<select id="speed" aria-label="播放速度"><option value="1">原速</option><option value=".5">半速</option><option value=".25">四分之一速</option></select></div>
+<div class="row" id="hits"></div><p id="stats"></p></section>
+<script>
+const rows=[[0, 0.0, 79.3, -0.025, -1.0, null, null, 0, 0, 0, "OK"], [1, 0.05, 79.3, -0.025, -1.0, null, null, 0, 0, 0, "OK"], [2, 0.1, 79.3, -0.025, -1.0, null, null, 0, 0, 0, "OK"], [3, 0.15, 79.3, -0.025, -1.0, null, null, 0, 0, 0, "OK"], [4, 0.2, 79.3, -0.025, -1.0, null, null, 0, 0, 0, "OK"], [5, 0.25, 79.3, -0.025, -1.0, null, null, 0, 0, 0, "OK"], [6, 0.3, 79.3, -0.025, -1.0, null, null, 0, 0, 0, "OK"], [7, 0.35, 79.3, -0.025, -1.0, 81.13125, 4.75, 0, 0, 0, "OK"], [8, 0.4, 79.3, -0.025, -1.0, 81.00625, 9.75, 0, 0, 0, "OK"], [9, 0.45, 79.3, -0.025, -1.0, 80.88125, 14.75, 0, 0, 0, "OK"], [10, 0.5, 79.3, -0.025, -1.0, 80.75625, 19.75, 0, 0, 0, "OK"], [11, 0.55, 79.3, -0.025, -1.0, 80.63125, 24.75, 0, 0, 0, "OK"], [12, 0.6, 79.3, -0.025, -1.0, 80.50625, 29.75, 0, 0, 0, "OK"], [13, 0.65, 79.3, -0.025, -1.0, 80.38125, 34.75, 0, 0, 0, "OK"], [14, 0.7, 79.3, -0.025, -1.0, 80.25625, 39.75, 0, 0, 0, "OK"], [15, 0.75, 79.3, -0.025, -1.0, 80.13125, 44.75, 0, 0, 0, "OK"], [16, 0.8, 79.3, -0.025, -1.0, 80.00625, 49.75, 0, 0, 0, "OK"], [17, 0.85, 79.3, -0.025, -1.0, 79.88125, 54.75, 0, 0, 0, "OK"], [18, 0.9, 79.3, -0.025, -1.0, 79.75625, 59.75, 0, 0, 0, "OK"], [19, 0.95, 79.3, -0.025, -1.0, 79.63125, 64.75, 0, 0, 0, "OK"], [20, 1.0, 79.3, -0.025, -1.0, 79.50625, 69.75, 0, 0, 0, "OK"], [21, 1.05, 79.3, -0.025, -1.0, 79.38125, 74.75, 0, 0, 0, "OK"], [22, 1.1, 79.3, -0.025, -1.0, 79.25625, 79.75, 0, 0, 0, "OK"], [23, 1.15, 79.3, -0.025, -1.0, 79.13125, 84.75, 1, 1, 1, "OK"], [24, 1.2, 79.3, -0.025, -1.0, 79.00625, 89.75, 0, 1, 1, "OK"], [25, 1.25, 79.3, -0.025, -1.0, 78.88125, 94.75, 0, 1, 1, "OK"], [26, 1.3, 79.3, -0.025, -1.0, 78.75625, 99.75, 0, 1, 1, "OK"], [27, 1.35, 79.3, -0.025, -1.0, 78.63125, 104.75, 0, 1, 1, "OK"], [28, 1.4, 79.3, -0.025, -1.0, 78.50625, 109.75, 0, 1, 1, "OK"], [29, 1.45, 79.3, -0.025, -1.0, 78.38125, 114.75, 0, 1, 1, "OK"], [30, 1.5, 79.3, -0.025, -1.0, null, null, 0, 1, 1, "OK"], [31, 1.55, 79.3, -0.025, -1.0, null, null, 0, 1, 1, "OK"], [32, 1.6, 79.3, -0.025, -1.0, null, null, 0, 1, 1, "OK"], [33, 1.65, 79.3, -0.025, -1.0, null, null, 0, 1, 1, "OK"], [34, 1.7, 79.3, -0.025, -1.0, null, null, 0, 1, 1, "OK"], [35, 1.75, 79.3, -0.025, -1.0, null, null, 0, 1, 1, "OK"], [36, 1.8, 79.3, -0.025, -1.0, null, null, 0, 1, 1, "OK"], [37, 1.85, 79.3, -0.025, -1.0, null, null, 0, 1, 1, "OK"], [38, 1.9, 79.3, -0.025, -1.0, null, null, 0, 1, 1, "OK"], [39, 1.95, 79.3, -0.025, -1.0, null, null, 0, 1, 1, "OK"], [40, 2.0, 79.3, -0.025, -1.0, null, null, 0, 1, 0, "OK"], [41, 2.05, 79.3, -0.025, -1.0, null, null, 0, 1, 0, "OK"], [42, 2.1, 79.3, -0.025, -1.0, null, null, 0, 1, 0, "OK"], [43, 2.15, 79.3, -0.025, -1.0, null, null, 0, 1, 0, "OK"], [44, 2.2, 79.3, -0.025, -1.0, null, null, 0, 1, 0, "OK"], [45, 2.25, 79.3, -0.025, -1.0, null, null, 0, 1, 0, "OK"], [46, 2.3, 79.3, -0.025, -1.0, null, null, 0, 1, 0, "OK"], [47, 2.35, 79.3, -0.025, -1.0, null, null, 0, 1, 0, "OK"], [48, 2.4, 79.3, -0.025, -1.0, null, null, 0, 1, 0, "OK"], [49, 2.45, 79.3, -0.025, -1.0, 81.13125, 4.75, 0, 1, 0, "OK"], [50, 2.5, 79.3, -0.025, -1.0, 81.00625, 9.75, 0, 1, 0, "OK"], [51, 2.55, 79.3, -0.025, -1.0, 80.88125, 14.75, 0, 1, 0, "OK"], [52, 2.6, 79.3, -0.025, -1.0, 80.75625, 19.75, 0, 1, 0, "OK"], [53, 2.65, 79.3, -0.025, -1.0, 80.63125, 24.75, 0, 1, 0, "OK"], [54, 2.7, 79.3, -0.025, -1.0, 80.50625, 29.75, 0, 1, 0, "OK"], [55, 2.75, 79.3, -0.025, -1.0, 80.38125, 34.75, 0, 1, 0, "OK"], [56, 2.8, 79.3, -0.025, -1.0, 80.25625, 39.75, 0, 1, 0, "OK"], [57, 2.85, 79.3, -0.025, -1.0, 80.13125, 44.75, 0, 1, 0, "OK"], [58, 2.9, 79.3, -0.025, -1.0, 80.00625, 49.75, 0, 1, 0, "OK"], [59, 2.95, 79.3, -0.025, -1.0, 79.88125, 54.75, 0, 1, 0, "OK"], [60, 3.0, 79.3, -0.025, -1.0, 79.75625, 59.75, 0, 1, 0, "OK"], [61, 3.05, 79.3, -0.025, -1.0, 79.63125, 64.75, 0, 1, 0, "OK"], [62, 3.1, 79.3, -0.025, -1.0, 79.50625, 69.75, 0, 1, 0, "OK"], [63, 3.15, 79.3, -0.025, -1.0, 79.38125, 74.75, 0, 1, 0, "OK"], [64, 3.2, 79.3, -0.025, -1.0, 79.25625, 79.75, 0, 1, 0, "OK"], [65, 3.25, 79.3, -0.025, -1.0, 79.13125, 84.75, 1, 2, 1, "OK"], [66, 3.3, 79.3, -0.025, -1.0, 79.00625, 89.75, 0, 2, 1, "OK"], [67, 3.35, 79.3, -0.025, -1.0, 78.88125, 94.75, 0, 2, 1, "OK"], [68, 3.4, 79.3, -0.025, -1.0, 78.75625, 99.75, 0, 2, 1, "OK"], [69, 3.45, 79.3, -0.025, -1.0, 78.63125, 104.75, 0, 2, 1, "OK"], [70, 3.5, 79.3, -0.025, -1.0, 78.50625, 109.75, 0, 2, 1, "OK"], [71, 3.55, 79.3, -0.025, -1.0, 78.38125, 114.75, 0, 2, 1, "OK"], [72, 3.6, 79.3, -0.025, -1.0, null, null, 0, 2, 1, "OK"], [73, 3.65, 79.3, -0.025, -1.0, null, null, 0, 2, 1, "OK"], [74, 3.7, 79.3, -0.025, -1.0, null, null, 0, 2, 1, "OK"], [75, 3.75, 79.3, -0.025, -1.0, null, null, 0, 2, 1, "OK"], [76, 3.8, 79.3, -0.025, -1.0, null, null, 0, 2, 1, "OK"], [77, 3.85, 79.3, -0.025, -1.0, null, null, 0, 2, 1, "OK"], [78, 3.9, 79.3, -0.025, -1.0, null, null, 0, 2, 1, "OK"], [79, 3.95, 79.3, -0.025, -1.0, null, null, 0, 2, 1, "OK"], [80, 4.0, 79.3, -0.025, -1.0, null, null, 0, 2, 1, "OK"], [81, 4.05, 79.3, -0.025, -1.0, null, null, 0, 2, 1, "OK"], [82, 4.1, 79.3, -0.025, -1.0, null, null, 0, 2, 0, "OK"], [83, 4.15, 79.3, -0.025, -1.0, null, null, 0, 2, 0, "OK"]], $=id=>document.getElementById(id);
+let current=0, playing=false, timer, version=0;
+const fmt=n=>n==null?'—':n.toFixed(2);
+function message(text){
+ $('img').hidden=true;$('notice').textContent=text;
+}
+function render(row,url,done){
+ const token=++version, img=new Image();
+ const [i,t,x,s,e,cx,cy,hit,n,locked,state]=row;
+ $('count').textContent='累计 '+n+' 次 · '+(hit?'本帧入框':locked?'已锁定':'等待入框');
+ $('data').textContent='帧 '+i+'  ·  '+t.toFixed(2)+' s  ·  X78 '+fmt(x)+'  ·  斜率 '+fmt(s)+'  ·  偏差 '+fmt(e)+'  ·  交点 '+(cx==null?'—':fmt(cx)+', '+fmt(cy));
+ if(state==='BAD_IMAGE'){message('此帧损坏，已跳过');done();return}
+ img.onload=()=>{if(token!==version)return;img.id='img';img.alt='识别叠加画面';$('img').replaceWith(img);$('notice').textContent='';done()};
+ img.onerror=()=>{if(token===version){message('无法读取画面');done()}};
+ img.src=url;
+}
+function pause(){clearTimeout(timer);playing=false;$('play').textContent='播放'}
+function show(i){
+ clearTimeout(timer);
+ current=Math.max(0,Math.min(rows.length-1,Number(i)));$('pos').value=current;
+ const stamp=performance.now();
+ render(rows[current],String(current).padStart(6,'0')+'.jpg',()=>{
+  if(current===rows.length-1)return pause();
+  if(playing)timer=setTimeout(()=>show(current+1),Math.max(1,(rows[current+1][1]-rows[current][1])*1000/Number($('speed').value)-(performance.now()-stamp)));
+ });
+}
+function seek(i){pause();show(i)}
+async function poll(){
+ const abort=new AbortController(), timeout=setTimeout(()=>abort.abort(),2000);
+ try{
+  const res=await fetch('/latest',{cache:'no-store',signal:abort.signal});
+  if(!res.ok)throw Error();
+  const row=JSON.parse(res.headers.get('X-Result')), url=URL.createObjectURL(await res.blob());
+  await new Promise(resolve=>render(row,url,resolve));URL.revokeObjectURL(url);
+ }catch{message('等待摄像头新画面');$('data').textContent='';$('count').textContent='未连接'}
+ finally{clearTimeout(timeout);setTimeout(poll,100)}
+}
+if(rows){
+ $('mode').textContent='逐帧回放';$('review').hidden=false;$('pos').max=rows.length-1;
+ $('pos').oninput=()=>seek($('pos').value);
+ $('play').onclick=()=>{if(playing)return pause();playing=true;$('play').textContent='暂停';show(current===rows.length-1?0:current)};
+ $('prev').onclick=()=>seek(current-1);$('next').onclick=()=>seek(current+1);
+ document.onkeydown=e=>{if(['ArrowLeft','ArrowRight'].includes(e.key)){e.preventDefault();seek(current+(e.key==='ArrowLeft'?-1:1))}};
+ for(const row of rows.filter(r=>r[7])){const b=document.createElement('button');b.textContent='路口 '+row[8]+' · 帧 '+row[0];b.onclick=()=>seek(row[0]);$('hits').append(b)}
+ $('stats').textContent='共 '+rows.length+' 帧，纵缝未检出 '+rows.filter(r=>r[10]==='NO_LINE').length+' 帧，坏图 '+rows.filter(r=>r[10]==='BAD_IMAGE').length+' 帧。左右方向键逐帧查看。';
+ show(0);
+}else{$('mode').textContent='实时识别';poll()}
+</script>
+</html>
